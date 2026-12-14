@@ -32,20 +32,20 @@ $$M_{(I i, J j),\,(L l, K k)} \equiv T_{ijkl}^{IJKL}.$$
 Then:
 - Ordinary matrix multiplication reproduces every 4-index contraction in Carta *et al.* while keeping Hermitian kernels Hermitian.
 - Coarse-graining becomes a linear map $\tilde{\chi} = C \chi C^\top$, and orbital averaging becomes $U_{\mathrm{cRPA}} = A W^{\mathcal{R}} A^\top$, with $C A^\top = A C^\top = I$.
-- The entire 8-index derivation collapses to **3 lines of dimension-independent matrix algebra** that stock `sympy.MatrixSymbol` handles cleanly in milliseconds—and lowering the result back to 8-index LaTeX (`to_tensor_latex`) is purely mechanical.
+- The entire 8-index derivation collapses to **3 lines of dimension-independent non-commutative algebra** that stock SymPy handles natively with zero custom rewrite loops—and lowering the result back to 8-index LaTeX (`to_tensor_latex`) is purely mechanical.
 
 ### 3. Framework comparison
 
 | Tool / Formalism | Verdict for this class of derivations |
 | :--- | :--- |
-| **Python (`sympy.MatrixSymbol` + pair-matrix reshape)** | **Best practical Shift+Enter choice.** Open-source, ~200 lines, zero exotic dependencies, outputs LaTeX, and pairs directly with NumPy/SciPy for exact numerical checks. |
+| **Python (stock non-commutative SymPy + pair-matrix reshape)** | **Best practical Shift+Enter choice.** Open-source, ~200 lines, zero custom rewrite loops, outputs exact 8-index LaTeX, and pairs directly with NumPy for exact numerical checks. |
 | **Cadabra2 / Mathematica `xAct`** | Built for differential-geometry / Wick index contractions; awkward for mixed-rank symbolic matrix inverses (`chi0^{-1}` vs `chi_tilde^{-1}`) unless you first do the exact same matrix reshape. |
 | **Julia (`Symbolics.jl` / `SymbolicUtils.jl`)** | Good general term-rewriting (`Metatheory.jl`), but offers no advantage over SymPy here once the problem is in matrix form. |
 | **Lean 4 / Mathlib** | Right tool only if you want **machine-checked mathematical proofs** (including explicit rank/pseudoinverse hypotheses), not quick Shift+Enter scratchpad derivations. |
 
 ### 4. Honest limits of this approach
 1. **You cannot "Shift+Enter from Schrödinger."** The isolated subspace $\mathcal{D}$, RPA, the cRPA screening split, and $f_{\mathrm{xc}}=0$ are physical modeling choices you must supply as axioms; the CAS derives algebraic consequences from them.
-2. **Formal invertibility vs. real crystals.** `sympy.MatrixSymbol` treats $\chi_0$ as formally invertible. In real solids with real Wannier orbitals, $\chi_0$ is singular on antisymmetric pairs (rank $\le N_{\mathrm{orb}}(N_{\mathrm{orb}}+1)/2$), Pauli-blocked filled/empty shells, and the charge-neutral $\mathbf{q}=\mathbf{0}$ mode. Numerically, $W^{\mathcal{R}}$ must be projected onto the active (nonzero-eigenvalue) subspace of $\chi_0$ before inverting (tested explicitly in `test_bridge.py`).
+2. **Formal invertibility vs. real crystals.** Abstract non-commutative SymPy treats $\chi_0$ as formally invertible. In real solids with real Wannier orbitals, $\chi_0$ is singular on antisymmetric pairs (rank $\le N_{\mathrm{orb}}(N_{\mathrm{orb}}+1)/2$), Pauli-blocked filled/empty shells, and the charge-neutral $\mathbf{q}=\mathbf{0}$ mode. Numerically, $W^{\mathcal{R}}$ must be projected onto the active (nonzero-eigenvalue) subspace of $\chi_0$ before inverting (tested explicitly in `test_bridge.py`).
 
 ---
 
