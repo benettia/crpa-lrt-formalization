@@ -1,0 +1,236 @@
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.92in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage[numbers,sort&compress]{natbib}
+\setlength{\bibsep}{1.2pt plus 0.4pt}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks=true,linkcolor=NavyBlue,citecolor=NavyBlue,urlcolor=NavyBlue]{hyperref}
+
+\newcommand{\cD}{\mathcal{D}}
+\newcommand{\cR}{\mathcal{R}}
+\newcommand{\chiB}{\boldsymbol{\chi}}
+\newcommand{\chiZ}{\boldsymbol{\chi}_0}
+\newcommand{\chit}{\tilde{\boldsymbol{\chi}}}
+\newcommand{\chitZ}{\tilde{\boldsymbol{\chi}}_0}
+\newcommand{\WR}{\mathbf{W}^{\cR}}
+\newcommand{\Cop}{\mathbf{C}}
+\newcommand{\Aop}{\mathbf{A}}
+\newcommand{\Bop}{\mathbf{B}}
+\newcommand{\Iop}{\mathbf{I}}
+\newcommand{\Ulrt}{\tilde{\mathbf{U}}_{\mathrm{LRT}}}
+\newcommand{\Ucrpa}{\tilde{\mathbf{U}}_{\mathrm{cRPA}}}
+
+\title{\Large\textbf{Multipolar Screening, Variational Bounds, and Numerical Pitfalls\\in the cRPA--LRT Hubbard $U$ Bridge}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Two standard first-principles methods for computing the Hubbard $U$---the constrained random-phase approximation (cRPA) and linear-response theory (LRT)---give different answers even when evaluated on the exact same localized orbitals. Here we show that the exact bridge between them is simply a constrained energy minimization: when charge is added to an atomic site, LRT allows the orbitals on that site to rearrange internally to lower the energy, whereas cRPA takes a flat orbital average. This simple picture yields an exact bare-weighted upper bound and proves that internal orbital relaxation always lowers the LRT interaction below that bound. Testing the framework on four transition-metal compounds from Carta \emph{et al.}~[Phys.\ Rev.\ Lett., 2026] clarifies when bare weighting versus internal relaxation dominates, and exposes two practical numerical traps: dropping real-orbital pair-hopping lowers $U$ by up to half an electronvolt, while applying an unprojected pseudoinverse cutoff on Pauli-blocked shells introduces spurious screening that accounted for an archived match to density-functional perturbation theory (DFPT). Independent full four-index cRPA calculations on cubic $\mathrm{KCuF}_3$ restore exact cubic fluorine symmetry and show that missing three- and four-index terms barely change the frontier copper $U$, pointing instead to rest-space screening for the remaining gap to DFPT.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+First-principles simulations of correlated materials rely heavily on the effective on-site Coulomb repulsion, known as the Hubbard $U$ parameter~\cite{aryasetiawan2004frequencydependent,cococcioni2005linear,himmetoglu2014hubbardcorrected,timrov2018hubbard}. Two widely used methods compute $U$ from density-functional theory (DFT). The constrained random-phase approximation (cRPA)~\cite{aryasetiawan2004frequencydependent,shinaoka2015accuracy,honerkamp2018limitations,chang2024downfolding,kaltak2025constrained} computes the partially screened electron-electron interaction inside a localized set of Wannier orbitals and takes a uniform average over orbitals on each atom. Linear-response theory (LRT)---typically evaluated via density-functional perturbation theory (DFPT)~\cite{cococcioni2005linear,timrov2018hubbard,timrov2022code}---instead measures how total atomic charges respond to local potential shifts and extracts $U$ from the inverse response matrices (see also orbital-resolved extensions~\cite{macke2024orbitalresolved}). When both methods share identical isolated Wannier orbitals~\cite{carta2025explicit} and neglect the exchange-correlation kernel, Carta, Timrov, Beck, and Ederer~\cite{carta2026bridging} derived an exact eight-index tensor formula connecting the two definitions. While exact, that multi-index sum makes it hard to see what sets the sign and size of the difference between LRT and cRPA, or why numerical evaluations can be surprisingly fragile.
+
+In this paper we turn that eight-index formula into a transparent matrix picture on isolated, non-magnetic Wannier manifolds (entangled $d$-only models, where $d$ and ligand $p$ bands cross, violate the isolated-subspace relation and lie outside this scope). Section~\ref{sec:theory} shows that the entire bridge reduces to three simple matrix equations expressing a constrained energy minimization---a standard Schur complement~\cite{lwdin1951note,lwdin1968studies,anderson1975shorted,horn2005basic}---together with clear rules for handling singular response matrices in crystals. Section~\ref{sec:materials} applies this picture to four transition-metal compounds from the Materials Cloud archive of~\cite{carta2026bridging,pizzi2018openscience}, explaining the physical regimes and diagnosing two major numerical pitfalls. Section~\ref{sec:four_index} tests the standard two-index interaction approximation directly with independent full four-index cRPA calculations on cubic $\mathrm{KCuF}_3$. A brief appendix gives the three-step matrix derivation of the original eight-index bridge and computational details.
+
+\section{Minimal Matrix Picture and Variational Bounds}
+\label{sec:theory}
+
+Consider an isolated set of localized Wannier orbitals distributed across atomic sites. As in standard cRPA and Bethe--Salpeter implementations, we reshape every four-index interaction or susceptibility tensor into a square matrix indexed by pairs of orbitals, reversing the right pair of indices so ordinary matrix multiplication reproduces the contractions of~\cite{carta2026bridging} while keeping Hermitian matrices Hermitian.
+
+To move between individual orbitals and whole atoms, let $\Cop$ be the site-summing matrix that adds up the diagonal orbital densities on each atom to give the total atomic charges, and let $\Aop$ be the site-averaging matrix that divides each row of $\Cop$ by the number of orbitals on that atom. By construction, averaging a summed charge leaves it unchanged ($\Aop\Cop^\top = \Cop\Aop^\top = \Iop$). Neglecting the exchange-correlation kernel, the cRPA and LRT interaction matrices are defined by
+\begin{equation}
+\label{eq:defs}
+\begin{aligned}
+\WR &= \chiZ^{-1} - \chiB^{-1}, & \Ucrpa &= \Aop\WR\Aop^\top, \\
+\chitZ &= \Cop\chiZ\Cop^\top, \quad \chit = \Cop\chiB\Cop^\top, & \Ulrt &= \chitZ^{-1} - \chit^{-1},
+\end{aligned}
+\end{equation}
+where $\chiZ$ and $\chiB$ are the bare and interacting orbital-pair susceptibilities, $\WR$ is the partially screened cRPA interaction, and the diagonal entries of $\Ucrpa$ and $\Ulrt$ are the atomic Hubbard parameters $U_{\mathrm{cRPA}}$ and $U_{\mathrm{LRT}}$.
+
+\subsection{Constrained Energy Minimization and Multipolar Screening}
+\label{sec:var_principle}
+
+In any statically stable material, pushing electrons out of equilibrium costs positive energy, meaning the inverse susceptibilities act as positive-definite stiffness matrices on the active orbital pairs (null spaces are addressed below). By the standard Schur-complement variational principle~\cite{lwdin1951note,lwdin1968studies,anderson1975shorted,horn2005basic}, the site-level interacting energy curvature is simply the lowest possible free-energy cost over all internal orbital responses that produce a prescribed set of atomic charges $\delta n$. Without interactions, that minimum is reached at the bare orbital response $\delta\rho_0$.
+
+Any competing internal response with the same atomic charges can be written as the bare response plus a charge-conserving \emph{multipolar} rearrangement $\Delta\rho$---for example, shifting charge between $t_{2g}$ and $e_g$ orbitals on the same atom without changing its net charge. Because this rearrangement carries zero net atomic charge, its bare kinetic cross term with $\delta\rho_0$ vanishes. Subtracting the non-interacting energy minimum from the interacting one gives
+\begin{equation}
+\label{eq:var_master}
+\delta n^\dagger\,\Ulrt(\WR)\,\delta n = \min_{\Cop\Delta\rho = 0} \Bigl[\,\Delta\rho^\dagger(-\chiZ^{-1})\Delta\rho + (\delta\rho_0 + \Delta\rho)^\dagger\WR(\delta\rho_0 + \Delta\rho)\,\Bigr].
+\end{equation}
+If we freeze internal orbital rearrangements by setting $\Delta\rho = 0$, we immediately obtain an exact upper bound,
+\begin{equation}
+\label{eq:upper_bound}
+\Ulrt(\WR) = \Bop\WR\Bop^\dagger + \Delta\tilde{\mathbf{U}}_{\mathrm{scr}} \;\le\; \Bop\WR\Bop^\dagger,
+\qquad \Bop = \chitZ^{-1}\Cop\chiZ,
+\end{equation}
+where matrix inequalities mean the right-hand side minus the left-hand side has no negative eigenvalues, so the bound holds on every atom. Computing this upper bound only requires inverting the small atom-by-atom bare susceptibility, making it both physically transparent and numerically stable even when individual orbital responses are nearly singular.
+
+Three simple physical lessons follow directly from Eqs.~\eqref{eq:var_master} and~\eqref{eq:upper_bound}:
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+    \item \textbf{Bare orbital weighting vs.\ internal relaxation.} Subtracting the flat cRPA average splits the shift $\Delta U = U_{\mathrm{LRT}} - U_{\mathrm{cRPA}}$ into two orbital-rotation-invariant pieces: a bare-weighted first-order bound $\Delta U^{(1)}$ and an internal multipolar relaxation term $\Delta U_{\mathrm{scr}}$ that is always negative or zero. Physically, the first-order term simply weights each orbital by how strongly it responds to a bare potential rather than equally; whenever that bare-weighted average lies below the flat cRPA average, $U_{\mathrm{LRT}}$ is guaranteed to lie below $U_{\mathrm{cRPA}}$.
+    \item \textbf{Two clean limiting signs.} If all orbitals on an atom respond equally, bare weighting matches the flat cRPA average and internal relaxation forces $U_{\mathrm{LRT}} \le U_{\mathrm{cRPA}}$. Conversely, if a repulsive interaction does not couple site-averaged charges to internal multipoles, both terms in Eq.~\eqref{eq:var_master} add nonnegative energy above the cRPA average, forcing $U_{\mathrm{LRT}} \ge U_{\mathrm{cRPA}}$.
+    \item \textbf{Monotonicity in exchange and exchange-correlation.} Making the interaction more repulsive raises the energy in Eq.~\eqref{eq:var_master} for every trial response and therefore raises $U_{\mathrm{LRT}}$ on every atom~\cite{anderson1975shorted}. Turning on off-diagonal Hund's exchange and pair-hopping at fixed diagonal interactions leaves $U_{\mathrm{cRPA}}$ unchanged and monotonically raises $U_{\mathrm{LRT}}$ (whereas keeping only diagonal interactions closes the RPA equations on diagonal orbital pairs~\cite{aryasetiawan2004frequencydependent,graser2009neardegeneracy}). By the same token, restoring the exchange-correlation kernel replaces $\WR$ in Eq.~\eqref{eq:var_master} with the full screened Hartree-plus-exchange-correlation kernel inside the subspace; whenever the net exchange-correlation shift is negative (as expected for a local density kernel, though gradient corrections need not be negative everywhere), it lowers $U_{\mathrm{LRT}}$ on every atom, matching DFPT.
+\end{itemize}
+
+\subsection{Crystal Null Spaces and Safe Inversion}
+\label{sec:nullspaces}
+
+In periodic solids, three zero-eigenvalue directions (null spaces) occur naturally and must be handled properly before inverting matrices on orbital-pair space:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+    \item \textbf{Real Wannier symmetry.} For real orbitals, swapping the two orbitals in a product leaves the charge density unchanged, so antisymmetric orbital pairs carry zero charge. Under static time-reversal symmetry, the Adler--Wiser bare susceptibility~\cite{adler1962quantum,wiser1963dielectric} decouples symmetric and antisymmetric pairs cleanly at every wavevector, so restricting all matrices to symmetric pairs removes this unphysical sector. Real-orbital symmetry also makes off-diagonal exchange and pair-hopping equal, doubling their strength on symmetric pairs.
+    \item \textbf{Pauli blocking and the pseudoinverse leak.} When filled or empty bands prevent certain orbitals from responding, the bare susceptibility becomes singular or nearly singular. Before inverting, the interaction must be projected onto the active (nonzero-eigenvalue) subspace of the bare susceptibility. Applying a blind unprojected pseudoinverse instead zeroes the weak modes in the susceptibility while leaving the interaction nonzero on them, leaking a spurious inverse-interaction screening term.
+    \item \textbf{Periodic charge neutrality.} Holding the total electron number fixed removes uniform potential shifts from the response, yielding a canonical susceptibility whose site rows and columns sum to zero~\cite{cococcioni2005linear,timrov2018hubbard}. Because this simply restricts trial responses to charge-neutral ones, Eqs.~\eqref{eq:var_master} and~\eqref{eq:upper_bound} remain valid unchanged.
+\end{enumerate}
+
+\section{Four Compounds and Practical Numerical Pitfalls}
+\label{sec:materials}
+
+We test this framework on six isolated, non-magnetic Wannier manifolds across four transition-metal compounds ($\mathrm{Sr}_2\mathrm{FeO}_4$ frontier and $d$--$p$, $\mathrm{KCuF}_3$ frontier and $d$--$p$, $\mathrm{NiO}$ $d$--$p$, and metallic $\mathrm{CrO}_2$ $d$--$p$) using the open Wannier90~\cite{pizzi2020wannier90}, RESPACK~\cite{nakamura2020respack}, and Quantum ESPRESSO DFPT~\cite{giannozzi2009quantum,timrov2022code} data archived by~\cite{carta2026bridging,pizzi2018openscience}. All calculations use RESPACK's swap-symmetric two-index interaction (including both diagonal repulsion and symmetric off-diagonal exchange plus pair-hopping), averaged over the Brillouin zone at room temperature (technical details in the Appendix). Static stability holds at every wavevector across all six manifolds, so the upper bound in Eq.~\eqref{eq:upper_bound} is rigorously satisfied throughout.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.94\textwidth]{figures/fig1_ab_initio_mixed.pdf}
+\caption{Decomposition of $\Delta U = U_{\mathrm{LRT}} - U_{\mathrm{cRPA}}$ across four compounds at zero exchange-correlation kernel using swap-symmetric two-index RESPACK interactions. \textbf{(a)}~Bare-weighted first-order upper bound $\Delta U^{(1)}$ (teal) and internal multipolar screening $\Delta U_{\mathrm{scr}} \le 0$ (crimson) summing to $\Delta U$ (black diamonds). \textbf{(b)}~Diagonal versus off-diagonal exchange contributions to $\Delta U$.}
+\label{fig:ab_initio}
+\end{figure}
+
+% AUTO_RESULTS_TABLE_START
+\begin{table}[t]
+\centering
+\caption{Grand-canonical Bloch-space decomposition of $\Delta U = \Delta U^{(1)} + \Delta U_{\mathrm{scr}}$ alongside archived supercell DFPT values without ($U_{\mathrm{DFPT}}^{0}$) and with ($U_{\mathrm{DFPT}}^{\mathrm{full}}$) exchange-correlation from~\cite{carta2026bridging} (energies in eV; $n_{\mathrm{occ}}$ is the average per-orbital occupation). Equivalent sites are averaged.}
+\label{tab:ab_initio}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}llccccccc@{}}
+\toprule
+\textbf{Material} & \textbf{Site ($n_{\mathrm{occ}}$)} & $U_{\mathrm{cRPA}}$ & $U_{\mathrm{LRT}}$ & $\Delta U$ & $\Delta U^{(1)}$ & $\Delta U_{\mathrm{scr}}$ & $U_{\mathrm{DFPT}}^{0}$ & $U_{\mathrm{DFPT}}^{\mathrm{full}}$ \\
+\midrule
+$\mathrm{Sr}_2\mathrm{FeO}_4$ (front.) & Fe $d$ ($0.39$) & $1.551$ & $1.557$ & $+0.006$ & $+0.029$ & $-0.023$ & $1.267$ & $1.146$ \\
+$\mathrm{KCuF}_3$ (front.) & Cu $d$ ($0.90$) & $7.386$ & $7.378$ & $-0.008$ & $+0.009$ & $-0.016$ & $5.962$ & $5.598$ \\
+\midrule
+$\mathrm{Sr}_2\mathrm{FeO}_4$ ($d$--$p$) & Fe $d$ ($0.59$) & $9.540$ & $9.310$ & $-0.230$ & $-0.181$ & $-0.048$ & $8.545$ & $8.152$ \\
+ & $\mathrm{O}_{xy}\,p$ ($0.93$) & $5.692$ & $5.982$ & $+0.290$ & $+0.758$ & $-0.467$ & $5.031$ & $4.464$ \\
+ & $\mathrm{O}_z\,p$ ($0.90$) & $6.550$ & $6.761$ & $+0.211$ & $+0.900$ & $-0.689$ & $5.825$ & $5.347$ \\
+\midrule
+$\mathrm{KCuF}_3$ ($d$--$p$) & Cu $d$ ($0.94$) & $10.511$ & $11.122$ & $+0.611$ & $+0.618$ & $-0.007$ & $9.969$ & $9.241$ \\
+ & $\mathrm{F}_{1,2}\,p$ ($0.99$) & $8.759$ & $11.562$ & $+2.802$ & $+4.401$ & $-1.598$ & $10.731$ & $9.390$ \\
+ & $\mathrm{F}_3\,p$ ($0.99$) & $8.759$ & $11.885$ & $+3.126$ & $+5.007$ & $-1.881$ & $10.731$ & $9.390$ \\
+\midrule
+$\mathrm{NiO}$ ($d$--$p$) & Ni $d$ ($0.86$) & $8.050$ & $8.498$ & $+0.448$ & $+0.521$ & $-0.073$ & $7.639$ & $7.045$ \\
+ & O $p$ ($0.91$) & $5.656$ & $5.718$ & $+0.062$ & $+0.125$ & $-0.062$ & $4.778$ & $4.515$ \\
+\midrule
+$\mathrm{CrO}_2$ ($d$--$p$) & Cr $d$ ($0.38$) & $11.301$ & $11.397$ & $+0.096$ & $+0.295$ & $-0.199$ & $9.384$ & $8.814$ \\
+ & O $p$ ($0.85$) & $9.459$ & $9.565$ & $+0.106$ & $+0.186$ & $-0.080$ & $7.902$ & $7.356$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+% AUTO_RESULTS_TABLE_END
+
+\subsection{Two Physical Regimes and Comparison with DFPT}
+\label{sec:materials_physics}
+
+Figure~\ref{fig:ab_initio}a and Table~\ref{tab:ab_initio} reveal a sharp split between transition-metal $d$ shells and nearly filled ligand $p$ shells. On the late- and mid-transition-metal $d$ shells ($\mathrm{Sr}_2\mathrm{FeO}_4$, $\mathrm{KCuF}_3$, and $\mathrm{NiO}$), internal multipolar relaxation is tiny, so bare orbital weighting accounts for nearly the entire shift. On $\mathrm{Sr}_2\mathrm{FeO}_4$ Fe~$d$, metallic $t_{2g}$ orbitals dominate the bare response while feeling weaker Coulomb repulsion than $e_g$, making the first-order bound negative and immediately certifying that $U_{\mathrm{LRT}}$ must sit below $U_{\mathrm{cRPA}}$. By contrast, internal relaxation becomes substantial on metallic early-transition-metal $\mathrm{CrO}_2$ Cr~$d$ and very large on the nearly filled ligand $p$ shells of $\mathrm{Sr}_2\mathrm{FeO}_4$ and $\mathrm{KCuF}_3$, strongly compensating large bare-weighting shifts.
+
+Comparing our Bloch-space numbers with supercell DFPT shows that two other physical effects are often larger than orbital anisotropy itself. Enforcing periodic charge neutrality lowers $U_{\mathrm{cRPA}}$ and $U_{\mathrm{LRT}}$ together while leaving their difference $\Delta U$ virtually untouched. Likewise, turning on the exchange-correlation kernel lowers $U_{\mathrm{LRT}}$ on every shell---by more than the orbital-anisotropy shift on every $d$ shell (Table~\ref{tab:ab_initio}). Even on matched supercells without exchange-correlation, noticeable gaps of roughly $0.3\text{--}0.5\,\mathrm{eV}$ still separate two-index cRPA from DFPT on $\mathrm{Sr}_2\mathrm{FeO}_4$ Fe~$d$, $\mathrm{NiO}$ Ni~$d$, and the $\mathrm{KCuF}_3$ frontier manifold once the numerical pitfalls below are corrected.
+
+\subsection{Two Practical Numerical Pitfalls}
+\label{sec:pitfalls}
+
+\paragraph{1. Omitting real-orbital pair-hopping.}
+Figure~\ref{fig:ab_initio}b shows that off-diagonal exchange carries most of $\Delta U$ on $\mathrm{NiO}$ Ni~$d$ and both $\mathrm{CrO}_2$ shells, even reversing the sign on Cr~$d$. Dropping the real-orbital pair-hopping term halves this symmetric-pair channel and artificially lowers $U_{\mathrm{LRT}}$ by up to half an electronvolt (specifically on $\mathrm{NiO}$ Ni~$d$ and $\mathrm{KCuF}_3$ F~$p$).
+
+\paragraph{2. Unprojected pseudoinverse cutoff on Pauli-blocked shells.}
+On the $\mathrm{KCuF}_3$ frontier supercell, the filled $t_{2g}$ shell creates six very weakly active modes. As Fig.~\ref{fig:pitfalls}a demonstrates, properly projecting the interaction onto the active modes of the bare susceptibility keeps $U_{\mathrm{LRT}}$ rock-steady across four orders of magnitude of the numerical cutoff, sitting about $0.38\,\mathrm{eV}$ above exchange-correlation-free DFPT. An unprojected pseudoinverse instead drops those six modes from the susceptibility while leaving the interaction active on them, leaking spurious screening and causing a sharp $-0.43\,\mathrm{eV}$ cliff that lands right next to the DFPT benchmark. The archived agreement between cRPA and DFPT on this shell is therefore a regularization artifact; because the bare susceptibilities already match closely, the true difference must lie in the interacting screening.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.94\textwidth]{figures/fig2_pitfalls_4index.pdf}
+\caption{Two numerical diagnostics of the cRPA--LRT bridge. \textbf{(a)}~$U_{\mathrm{LRT}}$ on the $4^3$ $\mathrm{KCuF}_3$ frontier supercell (archived exchange-only convention) versus pseudoinverse cutoff \texttt{rcond}: active-subspace projection (teal circles) stays invariant, whereas an unprojected pseudoinverse (crimson squares) drops sharply once \texttt{rcond} clips the six weakly active $t_{2g}$ modes, landing near DFPT (dashed line). \textbf{(b)}~Full four-index cRPA restores cubic equivalence between in-plane and apical fluorines in cubic $\mathrm{KCuF}_3$ ($d$--$p$).}
+\label{fig:pitfalls}
+\end{figure}
+
+\section{Full Four-Index cRPA Test on Cubic $\mathrm{KCuF}_3$}
+\label{sec:four_index}
+
+Because standard RESPACK outputs keep only two-index interaction elements, we built an independent full four-index cRPA solver for the cubic $\mathrm{KCuF}_3$ benchmark of~\cite{carta2026bridging} using the same Quantum ESPRESSO~\cite{giannozzi2009quantum} and Wannier90~\cite{pizzi2020wannier90} setup (details in the Appendix). Evaluating the bridge across a ladder of interaction truncations on identical wavefunctions (Table~\ref{tab:four_index}) yields two clean conclusions:
+
+\begin{table}[t]
+\centering
+\caption{Interaction truncation ladder on identical $5^3$ wavefunctions for cubic $\mathrm{KCuF}_3$ (in eV; $22\,\mathrm{Ry}$ dielectric cutoff, $120$ bands, zero exchange-correlation kernel). Top: 14-band $d$--$p$ manifold. Bottom: 5-band frontier manifold ($U_{\mathrm{cRPA}}=7.676\,\mathrm{eV}$).}
+\label{tab:four_index}
+\footnotesize
+\setlength{\tabcolsep}{5.2pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Interaction level ($d$--$p$, 14 bands)} & $U_{\mathrm{LRT}}^{\mathrm{Cu}}$ & $\Delta U^{\mathrm{Cu}}$ & $U_{\mathrm{LRT}}^{\mathrm{F}_{1,2}}$ & $U_{\mathrm{LRT}}^{\mathrm{F}_3}$ & $\Delta U_{\mathrm{scr}}^{\mathrm{F}_3}$ & $|\mathrm{F}_3 - \mathrm{F}_{1,2}|$ \\
+\midrule
+Density-density only & $11.111$ & $+0.563$ & $10.245$ & $11.731$ & $-1.835$ & $1.4856$ \\
+Exchange-only (no pair-hopping) & $11.118$ & $+0.571$ & $11.133$ & $11.831$ & $-1.865$ & $0.6979$ \\
+Swap-symmetric 2-index & $11.124$ & $+0.577$ & $11.624$ & $11.926$ & $-1.902$ & $0.3022$ \\
+\textbf{Full 4-index cRPA} & $\mathbf{11.119}$ & $\mathbf{+0.571}$ & $\mathbf{11.850}$ & $\mathbf{11.850}$ & $\mathbf{-1.933}$ & $\mathbf{0.0001}$ \\
+\midrule
+\textbf{5-band frontier manifold} & \multicolumn{2}{c}{$U_{\mathrm{LRT}}^{\mathrm{Cu}}$ (exact)} & \multicolumn{2}{c}{$\Delta U^{\mathrm{Cu}}$} & \multicolumn{2}{c}{$U_{\mathrm{LRT}}^{\mathrm{Cu}}$ (\texttt{pinv} $10^{-3}$)} \\
+\midrule
+Swap-symmetric 2-index & \multicolumn{2}{c}{$7.699$} & \multicolumn{2}{c}{$+0.023$} & \multicolumn{2}{c}{$7.051$ ($-0.647$)} \\
+\textbf{Full 4-index cRPA} & \multicolumn{2}{c}{$\mathbf{7.678}$} & \multicolumn{2}{c}{$\mathbf{+0.002}$} & \multicolumn{2}{c}{$\mathbf{7.042}$ ($\mathbf{-0.636}$)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{1. Full four-index interactions restore cubic fluorine symmetry ($d$--$p$ basis).}
+In cubic $\mathrm{KCuF}_3$, all three fluorines are symmetry-equivalent and must share the same Hubbard $U$. Because in-plane fluorines couple to rotated combinations of Cu $e_g$ orbitals and excite off-diagonal orbital coherences, every two-index truncation breaks cubic equivalence noticeably (Fig.~\ref{fig:pitfalls}b). Restoring the complete four-index interaction collapses this splitting completely while leaving Cu~$d$ practically unchanged. Because Cu~$d$ already agrees closely with DFPT here, similar four-index checks on $\mathrm{Sr}_2\mathrm{FeO}_4$ Fe~$d$ and $\mathrm{NiO}$ Ni~$d$ remain important where larger discrepancies persist.
+
+\paragraph{2. Two-index truncation does not explain the frontier gap to DFPT (5-band frontier basis).}
+Projecting the same wavefunctions onto the five isolated antibonding Cu~$d$ frontier bands and including fluorine-to-copper transitions in rest-space screening directly tests whether omitted three- or four-index interactions explain the $0.38\,\mathrm{eV}$ frontier excess over DFPT. Restoring the full four-index tensor barely moves the copper $U$ at all (a shift of only $-0.02\,\mathrm{eV}$), while the unprojected pseudoinverse drop persists unchanged (Table~\ref{tab:four_index}). Two-index truncation inside the frontier shell is therefore strongly disfavored as the cause of the gap; instead, the difference points to convergence of the rest-space screening between finite-band cRPA and all-band DFPT.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Viewing the cRPA--LRT Hubbard $U$ bridge as a constrained energy minimization condenses an eight-index tensor identity into three transparent matrix equations. Bare orbital weighting provides an exact upper bound, internal multipolar relaxation always lowers $U_{\mathrm{LRT}}$ below that bound, and making the interaction more repulsive (such as adding off-diagonal exchange) monotonically raises $U_{\mathrm{LRT}}$. Across four transition-metal compounds, this picture separates weakly screened transition-metal $d$ shells from strongly relaxed ligand $p$ shells, exposes severe practical errors from omitting pair-hopping or applying unprojected pseudoinverse cutoffs on Pauli-blocked shells, and shows via full four-index calculations on cubic $\mathrm{KCuF}_3$ that restoring all interaction channels restores exact cubic symmetry while pointing to rest-space screening for the frontier gap to DFPT. Extending full four-index tests to the remaining oxides, magnetic states, and entangled manifolds is a natural next step.
+
+\appendix
+
+\section*{Appendix: Matrix Derivation of the 8-Index Bridge and Technical Details}
+\label{app:details}
+
+\paragraph{Three-step matrix derivation of~\cite{carta2026bridging}.}
+On the active orbital-pair subspace where $\chiZ$ is invertible, the eight-index bridge follows from Eq.~\eqref{eq:defs} in three steps:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+    \item \emph{Subspace Dyson equation:} With bare Coulomb interaction $\mathbf{V}$, fully screened RPA interaction $\mathbf{W}$, and rest-space polarizability $\mathbf{P}^{\cR}$, subtracting $(\WR)^{-1} = \mathbf{V}^{-1} - \mathbf{P}^{\cR}$ and $\mathbf{W}^{-1} = \mathbf{V}^{-1} - (\chiZ + \mathbf{P}^{\cR})$ gives $\mathbf{W} - \WR = \WR\chiZ\mathbf{W}$; multiplying $\chiB = \chiZ + \chiZ\mathbf{W}\chiZ$ on the left by $\chiZ^{-1} - \WR$ yields $(\chiZ^{-1}-\WR)\chiB = \Iop_{\cD}$.
+    \item \emph{Matrix bridge:} Combining $\chitZ^{-1} - \chit^{-1} = \chitZ^{-1}(\chit - \chitZ)\chit^{-1}$, $\chit - \chitZ = \Cop(\chiB - \chiZ)\Cop^\top$, and $\chiB - \chiZ = \chiZ\WR\chiB$ yields $\Ulrt = \chitZ^{-1}\Cop\chiZ\WR\chiB\Cop^\top\chit^{-1}$, whose site-diagonal entry in eight-index form is
+    \begin{equation}
+    \label{eq:app_bridge}
+    U_{\mathrm{LRT}}^I = \sum_{z,o,p,q,s,t}^{Z,T,O,P,Q,S} (\tilde{\chi}_0^{-1})^{IZ} (\chi_0^{\cD})_{zzpo}^{ZZPO} (W^{\cR})_{opqs}^{OPQS} (\chi^{\cD})_{sqtt}^{SQTT} (\tilde{\chi}^{-1})^{TI}.
+    \end{equation}
+    \item \emph{Isotropic / non-isotropic split:} Writing $\chiZ = \Aop^\top\chitZ\Aop + \delta\chiZ$ and $\chiB = \Aop^\top\chit\Aop + \delta\chiB$ and using $\Cop\Aop^\top = \Aop\Cop^\top = \Iop$ yields $\Ulrt = \Ucrpa + \Delta\tilde{\mathbf{U}}$ with
+    \begin{equation}
+    \label{eq:app_split}
+    \Delta\tilde{\mathbf{U}} = \Aop \WR \delta\chiB \Cop^\top \chit^{-1} + \chitZ^{-1} \Cop \delta\chiZ \WR \Aop^\top + \chitZ^{-1} \Cop \delta\chiZ \WR \delta\chiB \Cop^\top \chit^{-1}.
+    \end{equation}
+\end{enumerate}
+
+\paragraph{Computational settings and charge neutrality.}
+Table~\ref{tab:ab_initio} averages over $7^3$ (frontier) and $5^3$ ($d$--$p$) $\mathbf{q}$-meshes at $\beta = 40\,\mathrm{eV}^{-1}$ on non-magnetic spin-degenerate DFT states (so spin enters as a factor of two in $\chiZ$). Enforcing canonical charge neutrality modifies only $\mathbf{q}=\mathbf{0}$ by projecting out the uniform potential shift, $\chiZ^{\mathrm{can}}(\mathbf{0}) = \chiZ(\mathbf{0}) - \chiZ(\mathbf{0})\mathbf{1}_{\cD}\mathbf{1}_{\cD}^\top\chiZ(\mathbf{0})/(\mathbf{1}_{\cD}^\top\chiZ(\mathbf{0})\mathbf{1}_{\cD})$ where $\mathbf{1}_{\cD} = \Cop^\top\mathbf{1}$, lowering $U_{\mathrm{cRPA}}$ and $U_{\mathrm{LRT}}$ together by $0.1\text{--}0.9\,\mathrm{eV}$ while changing $\Delta U$ by under $5\,\mathrm{meV}$. For the cubic $\mathrm{KCuF}_3$ four-index solver ($5^3$ mesh, $120$ bands, $22\,\mathrm{Ry}$ dielectric cutoff, $\mathbf{q}=\mathbf{0}$ wings neglected, bare Coulomb tail to $120\,\mathrm{Ry}$), the two-index $d$--$p$ slice matches the archived $10^3$/$40\,\mathrm{Ry}$ RESPACK reference within $0.06\,\mathrm{eV}$ across all shells, and raising the dielectric cutoff from $15$ to $22\,\mathrm{Ry}$ shifts 2-to-4-index differences by at most $0.01\,\mathrm{eV}$.
+
+{\emergencystretch=2em\paragraph{Code and Data Availability.}
+Companion Python scripts (SymPy~\cite{meurer2017sympy}, NumPy, SciPy) verify all algebraic identities and reproduce every table and figure. Wannier90, RESPACK, and DFPT reference inputs are archived on Materials Cloud under DOI~\href{https://doi.org/10.24435/materialscloud:qt-1b}{\nolinkurl{10.24435/materialscloud:qt-1b}}.\par}
+
+{\footnotesize
+\bibliographystyle{unsrt}
+\bibliography{references}
+}
+
+\end{document}

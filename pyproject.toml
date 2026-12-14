@@ -1,0 +1,12 @@
+[project]
+name = "crpa-lrt-formalization"
+version = "0.1.0"
+description = "Shift+Enter SymPy + NumPy formalization of the cRPA-LRT Hubbard U bridge (arXiv:2505.03698)"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "sympy>=1.12",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0", "jupyter"]
