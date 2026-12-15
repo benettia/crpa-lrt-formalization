@@ -1,23 +1,26 @@
 # Shift+Enter Symbolic Derivation of the cRPA–LRT Hubbard $U$ Bridge
 
-A minimal, self-contained **SymPy + NumPy** workflow for mechanically deriving and verifying the analytical bridge between cRPA and Linear Response Theory (LRT) Hubbard $U$ parameters in Carta *et al.* ([arXiv:2505.03698](https://arxiv.org/abs/2505.03698) / PRL 2026).
+A minimal, self-contained **SymPy + NumPy** package for mechanically deriving and verifying the analytical bridge between cRPA and Linear Response Theory (LRT) Hubbard $U$ parameters in Carta *et al.* ([arXiv:2505.03698](https://arxiv.org/abs/2505.03698) / PRL 2026).
 
 ---
 
-## Quickstart
+## Quickstart (`uv`)
 
 ```bash
-# 1. Run the Shift+Enter symbolic derivation (prints matrix forms + exact 8-index LaTeX)
-python crpa_lrt_bridge.py
+# Install package + dev tools (pytest, ruff, ty)
+uv sync
 
-# 2. Run the exact rational (Q) + 8-index einsum + singular real-Wannier test suite
-pytest test_bridge.py -v
+# 1. Run the Shift+Enter symbolic derivation (prints operator forms + exact 8-index LaTeX)
+uv run python -m crpa_lrt_formalization
+
+# 2. Run tests, lint, and type checks
+uv run pytest -v
+uv run ruff check .
+uv run ty check
 
 # 3. Or open the interactive Shift+Enter notebook
-jupyter notebook derive_bridge.ipynb
+uv run --with jupyter jupyter notebook notebooks/derive_bridge.ipynb
 ```
-
-Only `sympy`, `numpy`, and `pytest` are required.
 
 ---
 
@@ -38,22 +41,23 @@ Then:
 
 | Tool / Formalism | Verdict for this class of derivations |
 | :--- | :--- |
-| **Python (stock non-commutative SymPy + pair-matrix reshape)** | **Best practical Shift+Enter choice.** Open-source, ~200 lines, zero custom rewrite loops, outputs exact 8-index LaTeX, and pairs directly with NumPy for exact numerical checks. |
+| **Python (stock non-commutative SymPy + pair-matrix reshape)** | **Best practical Shift+Enter choice.** Open-source, tiny package, zero custom rewrite loops, outputs exact 8-index LaTeX, and pairs directly with NumPy for exact numerical checks. |
 | **Cadabra2 / Mathematica `xAct`** | Built for differential-geometry / Wick index contractions; awkward for mixed-rank symbolic matrix inverses (`chi0^{-1}` vs `chi_tilde^{-1}`) unless you first do the exact same matrix reshape. |
 | **Julia (`Symbolics.jl` / `SymbolicUtils.jl`)** | Good general term-rewriting (`Metatheory.jl`), but offers no advantage over SymPy here once the problem is in matrix form. |
 | **Lean 4 / Mathlib** | Right tool only if you want **machine-checked mathematical proofs** (including explicit rank/pseudoinverse hypotheses), not quick Shift+Enter scratchpad derivations. |
 
 ### 4. Honest limits of this approach
 1. **You cannot "Shift+Enter from Schrödinger."** The isolated subspace $\mathcal{D}$, RPA, the cRPA screening split, and $f_{\mathrm{xc}}=0$ are physical modeling choices you must supply as axioms; the CAS derives algebraic consequences from them.
-2. **Formal invertibility vs. real crystals.** Abstract non-commutative SymPy treats $\chi_0$ as formally invertible. In real solids with real Wannier orbitals, $\chi_0$ is singular on antisymmetric pairs (rank $\le N_{\mathrm{orb}}(N_{\mathrm{orb}}+1)/2$), Pauli-blocked filled/empty shells, and the charge-neutral $\mathbf{q}=\mathbf{0}$ mode. Numerically, $W^{\mathcal{R}}$ must be projected onto the active (nonzero-eigenvalue) subspace of $\chi_0$ before inverting (tested explicitly in `test_bridge.py`).
+2. **Formal invertibility vs. real crystals.** Abstract non-commutative SymPy treats $\chi_0$ as formally invertible. In real solids with real Wannier orbitals, $\chi_0$ is singular on antisymmetric pairs (rank $\le N_{\mathrm{orb}}(N_{\mathrm{orb}}+1)/2$), Pauli-blocked filled/empty shells, and the charge-neutral $\mathbf{q}=\mathbf{0}$ mode. Numerically, $W^{\mathcal{R}}$ must be projected onto the active (nonzero-eigenvalue) subspace of $\chi_0$ before inverting (tested explicitly in `test/test_bridge.py`).
 
 ---
 
-## Files
+## Repository Layout
 
-| File | Purpose |
-| :--- | :--- |
-| `crpa_lrt_bridge.py` | Self-contained symbolic derivation (Steps 0–2), 8-index LaTeX lowering, and tensor reshape / `einsum` helpers. |
-| `test_bridge.py` | Deterministic `pytest` suite: symbolic identities, exact rational ($\mathbb{Q}$) zero-residual check, direct 8-index `np.einsum` check, real-Wannier singular active-subspace check, local exchange, and variational upper bound. |
-| `derive_bridge.ipynb` | Clean 5-cell interactive Shift+Enter Jupyter notebook. |
-| `paper/paper.pdf` | Companion 6-page physics note (+ 1p refs): constrained energy minimization, variational upper bound, ab initio pitfalls, and full 4-index cubic $\mathrm{KCuF}_3$ tests. |
+```text
+crpa-lrt-formalization/
+├── crpa_lrt_formalization/   # Minimal public API (__init__.py) + private submodules (_algebra, _latex, _tensors)
+├── test/                     # Deterministic pytest suite (exact Q, 8-index einsum, singular real-Wannier)
+├── notebooks/                # Interactive Shift+Enter Jupyter notebook (derive_bridge.ipynb)
+└── paper/                    # Companion 6-page physics note (+ 1p refs) and figures
+```

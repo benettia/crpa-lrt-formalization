@@ -1,14 +1,11 @@
-"""Deterministic verification suite for crpa_lrt_bridge.py.
-
-Run with:  pytest test_bridge.py -v
-"""
+"""Deterministic verification suite for crpa_lrt_formalization."""
 
 from __future__ import annotations
 
 import numpy as np
 import sympy as sp
 
-from crpa_lrt_bridge import (
+from crpa_lrt_formalization import (
     BridgeSymbols,
     build_site_maps,
     derive_bridge,
@@ -27,13 +24,16 @@ def _eval_nc_expr(expr: sp.Expr, env: dict[sp.Symbol, sp.Matrix]) -> sp.Matrix:
     if isinstance(expr, sp.Pow) and expr.exp == -1:
         return _eval_nc_expr(expr.base, env).inv()
     if isinstance(expr, sp.Add):
-        return sum((_eval_nc_expr(a, env) for a in expr.args[1:]), _eval_nc_expr(expr.args[0], env))
+        res = _eval_nc_expr(expr.args[0], env)
+        for arg in expr.args[1:]:
+            res = res + _eval_nc_expr(arg, env)
+        return res
     if isinstance(expr, sp.Mul):
         res = _eval_nc_expr(expr.args[0], env)
         for factor in expr.args[1:]:
             res = res * _eval_nc_expr(factor, env)
         return res
-    raise TypeError(f"Unsupported expression node: {type(expr)}")
+    raise TypeError(f"Unsupported expression node: {type(expr).__name__}")
 
 
 def test_symbolic_derivation_and_latex() -> None:
@@ -50,9 +50,11 @@ def test_symbolic_derivation_and_latex() -> None:
     assert r"(\chi_0^{\mathcal{D}})_{zzpo}^{ZZPO}" in eq5_tex
     assert r"(W^{\mathcal{R}})_{opqs}^{OPQS}" in eq5_tex
     assert r"(\chi^{\mathcal{D}})_{sqtt}^{SQTT}" in eq5_tex
-    assert to_tensor_latex(res["u_crpa"], "I", "I") == r"\frac{1}{(N^{I})^2} \sum_{i,j} (W^{\mathcal{R}})_{iijj}^{IIII}"
+    assert (
+        to_tensor_latex(res["u_crpa"], "I", "I")
+        == r"\frac{1}{(N^{I})^2} \sum_{i,j} (W^{\mathcal{R}})_{iijj}^{IIII}"
+    )
 
-    # Restored f_xc splits cleanly into 2 isotropic + 6 non-isotropic terms
     res_xc = derive_bridge(s, include_xc=True)
     assert res_xc["u_crpa"] == s.A * s.W_R * s.A_T + s.A * s.f_xc * s.A_T
     assert len(sp.Add.make_args(res_xc["delta_u"])) == 6
@@ -68,16 +70,21 @@ def test_exact_rational_arithmetic_zero_residual() -> None:
     C = sp.Matrix([[sp.Rational(int(round(2 * v)), 2) for v in row] for row in C_np])
     A = sp.Matrix([[sp.Rational(int(round(2 * v)), 2) for v in row] for row in A_np])
 
-    # Asymmetric invertible rational matrices chi0 (16x16) and W^R (16x16)
     chi0 = -5 * sp.eye(16) + sp.Matrix(rng.integers(-1, 2, size=(16, 16)).tolist()) * sp.Rational(1, 7)
     W_R = 2 * sp.eye(16) + sp.Matrix(rng.integers(-1, 2, size=(16, 16)).tolist()) * sp.Rational(1, 5)
     chi = (chi0.inv() - W_R).inv()
 
     chi0_t, chi_t = C * chi0 * C.T, C * chi * C.T
     env = {
-        s.C: C, s.C_T: C.T, s.A: A, s.A_T: A.T,
-        s.chi0: chi0, s.chi: chi, s.W_R: W_R,
-        s.chi0_t: chi0_t, s.chi_t: chi_t,
+        s.C: C,
+        s.C_T: C.T,
+        s.A: A,
+        s.A_T: A.T,
+        s.chi0: chi0,
+        s.chi: chi,
+        s.W_R: W_R,
+        s.chi0_t: chi0_t,
+        s.chi_t: chi_t,
         s.dchi0: chi0 - A.T * chi0_t * A,
         s.dchi: chi - A.T * chi_t * A,
     }
@@ -90,7 +97,7 @@ def test_exact_rational_arithmetic_zero_residual() -> None:
 def test_direct_8index_einsum_and_extensions() -> None:
     """Check direct 8-index einsum of Eq. 5 against U_LRT, U_cRPA + Delta U, V^{IJ}, and f_xc."""
     rng = np.random.default_rng(7)
-    orb_counts = (5, 3)  # d-p toy system (8 orbitals, 64 orbital pairs)
+    orb_counts = (5, 3)
     n_orb = sum(orb_counts)
     C, A = build_site_maps(orb_counts)
 
@@ -104,11 +111,11 @@ def test_direct_8index_einsum_and_extensions() -> None:
         chi0_t, chi_t = C @ chi0 @ C.T, C @ chi @ C.T
         u_lrt = np.linalg.inv(chi0_t) - np.linalg.inv(chi_t)
 
-        # Direct 8-index einsum (completely independent of pair-matrix algebra)
-        chi0_T4, K_T4, chi_T4 = from_pair_matrix(chi0, n_orb), from_pair_matrix(K, n_orb), from_pair_matrix(chi, n_orb)
+        chi0_T4 = from_pair_matrix(chi0, n_orb)
+        K_T4 = from_pair_matrix(K, n_orb)
+        chi_T4 = from_pair_matrix(chi, n_orb)
         assert np.max(np.abs(u_lrt - direct_eq5_einsum(orb_counts, chi0_T4, K_T4, chi_T4))) < 1e-13
 
-        # Isotropic + non-isotropic split (verifies diagonal U^I and intersite V^{IJ})
         dchi0, dchi = chi0 - A.T @ chi0_t @ A, chi - A.T @ chi_t @ A
         delta_u = (
             A @ K @ dchi @ C.T @ np.linalg.inv(chi_t)
@@ -126,7 +133,6 @@ def test_real_wannier_nullspace_exchange_and_upper_bound() -> None:
     n_orb = sum(orb_counts)
     C, A = build_site_maps(orb_counts)
 
-    # Orthonormal basis of symmetric orbital pairs (dim = n(n+1)/2 = 36)
     cols = []
     for i in range(n_orb):
         for j in range(i, n_orb):
@@ -135,13 +141,11 @@ def test_real_wannier_nullspace_exchange_and_upper_bound() -> None:
             cols.append(v)
     R_plus = np.column_stack(cols)
 
-    # Rank-deficient real-Wannier chi0 with orbital 0 completely Pauli-blocked
     G = rng.normal(size=(R_plus.shape[1], R_plus.shape[1]))
     chi0_sym = -(G @ G.T) / 40.0 - 0.2 * np.eye(R_plus.shape[1])
     chi0_sym[0, :] = chi0_sym[:, 0] = 0.0
     chi0_full = R_plus @ chi0_sym @ R_plus.T
 
-    # Diagonal repulsion vs. adding local Hund's exchange + pair-hopping (W_{oppo} = W_{opop} = J)
     W_base_T4 = np.zeros((n_orb, n_orb, n_orb, n_orb))
     for i in range(n_orb):
         for j in range(n_orb):
@@ -156,7 +160,7 @@ def test_real_wannier_nullspace_exchange_and_upper_bound() -> None:
         W_full = to_pair_matrix(W_T4)
         eigvals, eigvecs = np.linalg.eigh(chi0_full)
         active = eigvals < -1e-10
-        Q = eigvecs[:, active]  # active subspace (excludes antisymmetric + Pauli-blocked modes)
+        Q = eigvecs[:, active]
         chi_full = Q @ np.linalg.inv(np.diag(1.0 / eigvals[active]) - Q.T @ W_full @ Q) @ Q.T
         chi0_t, chi_t = C @ chi0_full @ C.T, C @ chi_full @ C.T
         B = np.linalg.solve(chi0_t, C @ chi0_full)

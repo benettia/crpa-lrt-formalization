@@ -1,12 +1,34 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "crpa-lrt-formalization"
 version = "0.1.0"
 description = "Shift+Enter SymPy + NumPy formalization of the cRPA-LRT Hubbard U bridge (arXiv:2505.03698)"
-requires-python = ">=3.10"
+readme = "README.md"
+requires-python = ">=3.11"
 dependencies = [
-    "numpy>=1.24",
+    "numpy>=1.26",
     "sympy>=1.12",
 ]
 
-[project.optional-dependencies]
-dev = ["pytest>=7.0", "jupyter"]
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.8",
+    "ty>=0.0.1a7",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["crpa_lrt_formalization"]
+
+[tool.pytest.ini_options]
+testpaths = ["test"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
