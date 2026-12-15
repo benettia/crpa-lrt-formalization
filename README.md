@@ -46,9 +46,8 @@ Then:
 | **Julia (`Symbolics.jl` / `SymbolicUtils.jl`)** | Good general term-rewriting (`Metatheory.jl`), but offers no advantage over SymPy here once the problem is in matrix form. |
 | **Lean 4 / Mathlib** | Right tool only if you want **machine-checked mathematical proofs** (including explicit rank/pseudoinverse hypotheses), not quick Shift+Enter scratchpad derivations. |
 
-### 4. Honest limits of this approach
-1. **You cannot "Shift+Enter from Schrödinger."** The isolated subspace $\mathcal{D}$, RPA, the cRPA screening split, and $f_{\mathrm{xc}}=0$ are physical modeling choices you must supply as axioms; the CAS derives algebraic consequences from them.
-2. **Formal invertibility vs. real crystals.** Abstract non-commutative SymPy treats $\chi_0$ as formally invertible. In real solids with real Wannier orbitals, $\chi_0$ is singular on antisymmetric pairs (rank $\le N_{\mathrm{orb}}(N_{\mathrm{orb}}+1)/2$), Pauli-blocked filled/empty shells, and the charge-neutral $\mathbf{q}=\mathbf{0}$ mode. Numerically, $W^{\mathcal{R}}$ must be projected onto the active (nonzero-eigenvalue) subspace of $\chi_0$ before inverting (tested explicitly in `test/test_bridge.py`).
+### 4. Practical limits of this approach
+Abstract non-commutative SymPy treats $\chi_0$ as formally invertible. In real solids with real Wannier orbitals, $\chi_0$ is singular on antisymmetric pairs ($\mathrm{rank} \le N_{\mathrm{orb}}(N_{\mathrm{orb}}+1)/2$), Pauli-blocked filled/empty shells, and the charge-neutral $\mathbf{q}=\mathbf{0}$ mode. Numerically, $W^{\mathcal{R}}$ must be projected onto the active (nonzero-eigenvalue) subspace of $\chi_0$ before inverting (tested explicitly in `test/test_bridge.py`). Likewise, the formalism assumes an isolated Wannier subspace $\mathcal{D}$ (entangled $d$-only models violate the isolated-subspace Dyson relation).
 
 ---
 
